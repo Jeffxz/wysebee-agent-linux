@@ -11,7 +11,7 @@
 #   ... | sh -s -- --version 0.1.0                a given release instead of the latest
 #   ... | sh -s -- --uninstall                    stop it and remove the program (the pairing stays)
 #
-# What it does: picks the build for this machine (x86_64 or aarch64; static, so any
+# What it does: picks the build for this machine (x86_64, aarch64 or armv7; static, so any
 # distribution), checks its SHA-256 against the release's SHA256SUMS, puts it at
 # /usr/local/bin/wysebee-agent, and runs `wysebee-agent service install`: a systemd service
 # that runs the agent as that account (never as root unless --user root), now and at boot.
@@ -104,7 +104,9 @@ fi
 case "$(uname -m)" in
   x86_64|amd64) arch=x86_64 ;;
   aarch64|arm64) arch=aarch64 ;;
-  *) fail "there is no build for $(uname -m) yet: x86_64 and aarch64 only." ;;
+  # 32-bit ARM: a Raspberry Pi 2, 3, 4 or 5 on a 32-bit system (armv8l: a 64-bit CPU running one).
+  armv7l|armv8l) arch=armv7 ;;
+  *) fail "there is no build for $(uname -m) yet: x86_64, aarch64 and armv7 only (not armv6: the first Raspberry Pi and Pi Zero)." ;;
 esac
 
 if [ -n "${WYSEBEE_AGENT_DOWNLOAD_URL:-}" ]; then

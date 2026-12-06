@@ -11,8 +11,8 @@ the same release; a later step could sign `SHA256SUMS` with minisign or GPG).
 
 | Step | State |
 | --- | --- |
-| The binary (`scripts/build_linux.sh`) | Static musl builds for x86_64 and aarch64; built in Docker on a Mac. |
-| The tests on Linux | `scripts/check.sh --docker`, and CI (`.github/workflows/ci.yml`) on both architectures. |
+| The binary (`scripts/build_linux.sh`) | Static musl builds for x86_64 and aarch64 (in Docker on a Mac), and armv7 (32-bit ARM, cross-compiled with cargo-zigbuild anywhere). |
+| The tests on Linux | `scripts/check.sh --docker` and `--armv7`, and CI (`.github/workflows/ci.yml`) on x86_64 and aarch64, and armv7 emulated. |
 | The release (`.github/workflows/release.yml`) | Written; **never run** (no tag pushed yet). |
 | The installer (`scripts/install.sh`) | Written; **not yet run against a real release**, nor on Azure or AWS. |
 | Pairing | Needs a Wysebee Cloud that knows the agent type `wysebee-linux`; one that does not answers `/start` with `invalid_kind`. |
@@ -31,9 +31,11 @@ In this repository's Settings → Security, turn on **Private vulnerability repo
 2. **Set the version** in the workspace `Cargo.toml` (only there), commit.
 3. **Check**: `./scripts/check.sh` (or `--docker` from a Mac).
 4. **Tag and push**: `git tag v0.1.0 && git push origin v0.1.0`. The release workflow
-   checks the tag is the version, builds both architectures on their own runners, checks
+   checks the tag is the version, builds x86_64 and aarch64 on their own runners and armv7
+   cross-compiled (checked with QEMU), checks
    each binary runs and is static, and publishes the release with
-   `wysebee-agent-linux-x86_64.tar.gz`, `wysebee-agent-linux-aarch64.tar.gz`, `install.sh`
+   `wysebee-agent-linux-x86_64.tar.gz`, `wysebee-agent-linux-aarch64.tar.gz`,
+   `wysebee-agent-linux-armv7.tar.gz`, `install.sh`
    and `SHA256SUMS`. The names never change, so
    `releases/latest/download/install.sh` is always the newest.
 
