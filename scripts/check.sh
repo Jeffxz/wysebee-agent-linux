@@ -4,6 +4,9 @@
 #
 #   ./scripts/check.sh            here (Linux; a Mac runs the same tests)
 #   ./scripts/check.sh --docker   in a Linux container, from a Mac
+#   ./scripts/check.sh --armv7    every test on 32-bit ARM: cross-built with cargo-zigbuild
+#                                 (scripts/build_linux.sh says what it needs), run in an
+#                                 emulated armv7 Linux container (Docker with QEMU)
 #
 # Nothing is excluded from the coverage rule: cover new code with a real test, never with an
 # exclusion. agent-cli (the command line) is built, linted and its own tests run, but not
@@ -24,6 +27,35 @@ if [[ "${1:-}" == "--docker" ]]; then
     useradd -m tester && mkdir -p /cargo && chown tester /cargo
     su tester -c "export PATH=/usr/local/cargo/bin:\$PATH CARGO_HOME=/cargo RUSTUP_HOME=/usr/local/rustup CARGO_TARGET_DIR=/cargo/target CARGO_BUILD_JOBS=2
       (cargo llvm-cov --version >/dev/null 2>&1 || cargo install cargo-llvm-cov --locked >/dev/null) && ./scripts/check.sh"'
+fi
+
+if [[ "${1:-}" == "--armv7" ]]; then
+  # The tests, built for 32-bit ARM, run where they would on a real one: in a Debian armv7
+  # container, as an ordinary account (root may delete what the tests lock against the
+  # agent), with ps (the tests check a killed program is gone).
+  target=armv7-unknown-linux-musleabihf
+  cargo zigbuild --help >/dev/null 2>&1 || { echo "--armv7 needs cargo-zigbuild and Zig (see scripts/build_linux.sh)." >&2; exit 1; }
+  echo "== tests, built for $target"
+  # Where the list of test binaries goes: on a fresh checkout the build has not made it yet.
+  mkdir -p "target/$target"
+  cargo zigbuild --tests --locked --workspace --target "$target" --message-format=json \
+    | python3 -c 'import json, sys
+for line in sys.stdin:
+    try: m = json.loads(line)
+    except ValueError: continue
+    if m.get("reason") == "compiler-artifact" and m.get("executable") and m["profile"]["test"]: print(m["executable"])' \
+    > "target/$target/tests.txt"
+  echo "== tests, run on armv7 ($(wc -l < "target/$target/tests.txt" | tr -d ' ') binaries)"
+  exec docker run --rm --platform linux/arm/v7 -v "$REPO_ROOT":"$REPO_ROOT" -w "$REPO_ROOT" debian:bookworm-slim bash -c '
+    apt-get update -qq >/dev/null && apt-get install -qq -y procps >/dev/null 2>&1
+    uname -m
+    exec setpriv --reuid=1000 --regid=1000 --clear-groups env HOME=/tmp bash -c "
+      fail=0
+      while read -r t; do
+        \"\$t\" -q || fail=1
+      done < target/'"$target"'/tests.txt
+      [ \$fail = 0 ] && echo \"All green on armv7.\"
+      exit \$fail"'
 fi
 
 if ! cargo llvm-cov --version >/dev/null 2>&1; then

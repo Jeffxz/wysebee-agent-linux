@@ -17,7 +17,8 @@ HTTPS), and runs as an ordinary account, never root unless you ask for that by n
 curl -fsSL https://github.com/wysebee/wysebee-agent-linux/releases/latest/download/install.sh | sh
 ```
 
-It downloads the build for this machine (x86_64 or aarch64, static: any distribution),
+It downloads the build for this machine (x86_64, aarch64 or 32-bit ARM armv7, static: any
+distribution, a Raspberry Pi 2–5 included),
 checks its SHA-256, installs `/usr/local/bin/wysebee-agent` and sets up a systemd service
 that runs the agent as you, now and at every boot (it asks for sudo for those two steps).
 Then pair it:
@@ -108,6 +109,7 @@ unpair; delete the state folder to forget it).
 ```bash
 ./scripts/check.sh            # clippy with no warning, every test, 100% of agent-core's lines
 ./scripts/check.sh --docker   # the same, in a Linux container (from a Mac)
+./scripts/check.sh --armv7    # every test on 32-bit ARM (cargo-zigbuild, then Docker's emulation)
 ./scripts/build_linux.sh      # dist/: the static packages, install.sh and SHA256SUMS
 cargo run -p agent-cli -- run # the agent in the foreground (WYSEBEE_CLOUD_URL for a local cloud)
 ```
@@ -122,7 +124,7 @@ crates/agent-core   everything testable: the link, approvals, programs, skills, 
 crates/agent-cli    the `wysebee-agent` binary: run (the service), the person's commands,
                     systemd (service.rs), the status as printed (show.rs)
 scripts/            install.sh (the one-liner), build_linux.sh, check.sh
-.github/workflows   ci.yml (check.sh on x86_64 and aarch64), release.yml (a tag → a release)
+.github/workflows   ci.yml (check.sh on x86_64 and aarch64; the tests on armv7), release.yml (a tag → a release)
 ```
 
 ## Security

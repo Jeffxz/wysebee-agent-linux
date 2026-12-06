@@ -70,8 +70,11 @@ install and test it.
 - **No screen control and no iPhone toolkit**: `Options::screen` is None (the core keeps the
   screen's code, shared with the Mac, unreachable: the command line has no switch for it),
   and `ios.rs` is not here.
-- **One static binary** (musl) per architecture, x86_64 and aarch64 (AWS Graviton, Azure
-  Cobalt): any distribution. `install.sh` is the one-line installer.
+- **One static binary** (musl) per architecture, x86_64, aarch64 (AWS Graviton, Azure
+  Cobalt, a Raspberry Pi on a 64-bit system) and armv7 (32-bit ARM: a Raspberry Pi 2–5 on a
+  32-bit system): any distribution. `install.sh` is the one-line installer. armv7 has no
+  runner: it is cross-compiled with cargo-zigbuild and its tests run in an emulated container
+  (`check.sh --armv7`, in CI too).
 - **Open source** (MIT, LICENSE): the release workflow publishes this repository's GitHub
   releases, which the installer downloads (docs/distribute.md); every package ships
   `THIRD_PARTY_LICENSES.txt`. **This repository is public**: nothing internal goes in it
@@ -104,6 +107,6 @@ only the Linux run counts.
 
 - A program is killed by killing the process the app started; children it started are not
   hunted down (stopping the service does kill them all: systemd's control group).
-- English only. x86_64 and aarch64 only.
+- English only. x86_64, aarch64 and armv7 only: not armv6 (the first Raspberry Pi, the Pi Zero).
 - A socket path is limited to about 100 characters: keep `WYSEBEE_AGENT_STATE_DIR` short.
 - The release workflow and the installer have not yet run against a real release.

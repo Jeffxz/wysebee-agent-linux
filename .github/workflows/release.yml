@@ -1,7 +1,7 @@
 # A tag v<version> (the workspace Cargo.toml's) makes a GitHub release with the files the
 # one-line installer downloads, under names that do not change, so
 # releases/latest/download/<file> is always the newest:
-#   wysebee-agent-linux-x86_64.tar.gz, wysebee-agent-linux-aarch64.tar.gz, install.sh, SHA256SUMS
+#   wysebee-agent-linux-x86_64.tar.gz, -aarch64.tar.gz, -armv7.tar.gz, install.sh, SHA256SUMS
 name: release
 on:
   push:
@@ -16,23 +16,41 @@ jobs:
       matrix:
         include:
           - arch: x86_64
+            target: x86_64-unknown-linux-musl
             runner: ubuntu-24.04
           - arch: aarch64
+            target: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
+          # No 32-bit ARM runner: cross-compiled with cargo-zigbuild, run with QEMU to check it.
+          - arch: armv7
+            target: armv7-unknown-linux-musleabihf
+            runner: ubuntu-24.04
+            run_with: qemu-arm-static
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.arch }}-unknown-linux-musl
+          targets: ${{ matrix.target }}
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # armv7: Zig (cargo-zigbuild's C toolchain, for ring) from PyPI, and QEMU to run the result.
+      - if: matrix.arch == 'armv7'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: matrix.arch == 'armv7'
+        run: pip install ziglang==0.17.1 && sudo apt-get install -y qemu-user-static
+      - if: matrix.arch == 'armv7'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
       - name: The tag is the version
         run: test "v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" = "${GITHUB_REF_NAME}"
       - run: ./scripts/build_linux.sh ${{ matrix.arch }}
       - name: The binary runs, and is static
         run: |
           tar -xzf dist/wysebee-agent-linux-${{ matrix.arch }}.tar.gz -C /tmp
-          /tmp/wysebee-agent --version
+          ${{ matrix.run_with }} /tmp/wysebee-agent --version
           file /tmp/wysebee-agent | grep -E "static(-pie)? ?(linked|executable)|statically linked"
       - uses: actions/upload-artifact@v4
         with:

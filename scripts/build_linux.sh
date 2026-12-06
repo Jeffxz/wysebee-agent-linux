@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Build the release packages: a static (musl) wysebee-agent for x86_64 and aarch64, each in
+# Build the release packages: a static (musl) wysebee-agent for x86_64, aarch64 and armv7
+# (32-bit ARM: a Raspberry Pi on a 32-bit system), each in
 # dist/wysebee-agent-linux-<arch>.tar.gz, with dist/SHA256SUMS and dist/install.sh beside
 # them — exactly the files a GitHub release holds (docs/distribute.md).
 #
-#   ./scripts/build_linux.sh                 both architectures
+#   ./scripts/build_linux.sh                 every architecture
 #   ./scripts/build_linux.sh x86_64          one
+#
+# armv7 is cross-compiled anywhere with cargo-zigbuild (Zig as the C toolchain, for ring):
+# `cargo install cargo-zigbuild`, Zig on the PATH or `pip install ziglang`, and
+# `rustup target add armv7-unknown-linux-musleabihf`. No runner or Docker image is 32-bit ARM.
 #
 # On Linux with the musl targets installed (`rustup target add x86_64-unknown-linux-musl
 # aarch64-unknown-linux-musl`, and musl-tools) it builds directly for this machine's
@@ -17,15 +22,24 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
-ARCHES=("${@:-x86_64 aarch64}")
+ARCHES=("${@:-x86_64 aarch64 armv7}")
 # shellcheck disable=SC2206
 ARCHES=(${ARCHES[*]})
 VERSION="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
 mkdir -p dist
 
+# The Rust target each architecture is built for.
+triple() {
+  case "$1" in armv7) echo armv7-unknown-linux-musleabihf ;; *) echo "$1-unknown-linux-musl" ;; esac
+}
+
 build_one() {
   local arch="$1" bin
-  if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "$arch" ]] && rustup target list --installed 2>/dev/null | grep -q "^$arch-unknown-linux-musl$"; then
+  if [[ "$arch" == "armv7" ]]; then
+    cargo zigbuild --help >/dev/null 2>&1 || { echo "armv7 needs cargo-zigbuild and Zig (see the top of this script)." >&2; exit 1; }
+    cargo zigbuild --release --locked -p agent-cli --target "$(triple armv7)"
+    bin="target/$(triple armv7)/release/wysebee-agent"
+  elif [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "$arch" ]] && rustup target list --installed 2>/dev/null | grep -q "^$arch-unknown-linux-musl$"; then
     cargo build --release --locked -p agent-cli --target "$arch-unknown-linux-musl"
     bin="target/$arch-unknown-linux-musl/release/wysebee-agent"
   else
@@ -46,7 +60,7 @@ build_one() {
   cp "$bin" "$stage/wysebee-agent"
   cp README.md "$stage/README.md"
   cp LICENSE "$stage/LICENSE"
-  python3 scripts/third_party_licenses.py "$arch-unknown-linux-musl" "$stage/THIRD_PARTY_LICENSES.txt"
+  python3 scripts/third_party_licenses.py "$(triple "$arch")" "$stage/THIRD_PARTY_LICENSES.txt"
   echo "$VERSION" > "$stage/VERSION"
   # No macOS metadata in the package (GNU tar warns of it).
   if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -59,7 +73,7 @@ build_one() {
 }
 
 for arch in "${ARCHES[@]}"; do
-  case "$arch" in x86_64|aarch64) build_one "$arch" ;; *) echo "No build for $arch." >&2; exit 1 ;; esac
+  case "$arch" in x86_64|aarch64|armv7) build_one "$arch" ;; *) echo "No build for $arch." >&2; exit 1 ;; esac
 done
 cp scripts/install.sh dist/install.sh
 ( cd dist && shasum -a 256 wysebee-agent-linux-*.tar.gz install.sh 2>/dev/null || sha256sum wysebee-agent-linux-*.tar.gz install.sh ) > dist/SHA256SUMS.tmp

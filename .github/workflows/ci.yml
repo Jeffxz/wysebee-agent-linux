@@ -1,5 +1,6 @@
 # Every push and pull request: scripts/check.sh on Linux (clippy, every test, 100% of
-# agent-core's lines), on both architectures the releases are built for.
+# agent-core's lines) on x86_64 and aarch64, and every test on armv7 (cross-built, run in an
+# emulated 32-bit ARM container: there is no armv7 runner).
 name: check
 on:
   push:
@@ -19,3 +20,23 @@ jobs:
           components: clippy, llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
       - run: ./scripts/check.sh
+
+  armv7:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+      # Zig, cargo-zigbuild's C toolchain (for ring), from PyPI.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ziglang==0.17.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - run: ./scripts/check.sh --armv7
