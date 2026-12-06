@@ -36,6 +36,8 @@ if [[ "${1:-}" == "--armv7" ]]; then
   target=armv7-unknown-linux-musleabihf
   cargo zigbuild --help >/dev/null 2>&1 || { echo "--armv7 needs cargo-zigbuild and Zig (see scripts/build_linux.sh)." >&2; exit 1; }
   echo "== tests, built for $target"
+  # Where the list of test binaries goes: on a fresh checkout the build has not made it yet.
+  mkdir -p "target/$target"
   cargo zigbuild --tests --locked --workspace --target "$target" --message-format=json \
     | python3 -c 'import json, sys
 for line in sys.stdin:
